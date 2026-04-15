@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SafeVoice AI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #06060f;
+    --bg2:       #0d0d1e;
+    --bg3:       #12122a;
+    --border:    rgba(255,255,255,0.07);
+    --border2:   rgba(255,255,255,0.14);
+    --accent:    #e03c78;
+    --accent2:   #7c3aed;
+    --accent3:   #06d6a0;
+    --text:      #f0eeff;
+    --muted:     #8880aa;
+    --card:      rgba(255,255,255,0.03);
+    --radius:    16px;
+    --font-head: 'Syne', sans-serif;
+    --font-body: 'Inter', sans-serif;
+  }
+
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--font-body); }
+
+  /* ── Noise bg overlay ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; z-index: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.05'/%3E%3C/svg%3E");
+    opacity: 0.4; pointer-events: none;
+  }
+
+  /* ── Glow orbs ── */
+  .orb { position: fixed; border-radius: 50%; filter: blur(100px); pointer-events: none; z-index: 0; }
+  .orb1 { width: 600px; height: 600px; top: -200px; right: -100px; background: rgba(124,58,237,0.18); }
+  .orb2 { width: 500px; height: 500px; bottom: -100px; left: -150px; background: rgba(224,60,120,0.14); }
+  .orb3 { width: 400px; height: 400px; top: 40%; left: 40%; background: rgba(6,214,160,0.08); }
+
+  /* ── Layout ── */
+  #root { position: relative; z-index: 1; min-height: 100vh; display: flex; flex-direction: column; }
+
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 20px 48px;
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(20px);
+    background: rgba(6,6,15,0.6);
+    position: sticky; top: 0; z-index: 100;
+  }
+  .logo {
+    font-family: var(--font-head);
+    font-size: 22px; font-weight: 800;
+    letter-spacing: -0.5px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .logo-icon {
+    width: 32px; height: 32px; border-radius: 8px;
+    background: linear-gradient(135deg, var(--accent2), var(--accent));
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+  }
+  .badge {
+    font-family: var(--font-body);
+    font-size: 11px; font-weight: 500;
+    padding: 3px 10px; border-radius: 20px;
+    background: rgba(124,58,237,0.2); border: 1px solid rgba(124,58,237,0.4);
+    color: #a78bfa; letter-spacing: 0.5px; text-transform: uppercase;
+  }
+
+  main { flex: 1; padding: 60px 48px; max-width: 1200px; margin: 0 auto; width: 100%; }
+
+  /* ── Hero ── */
+  .hero { text-align: center; margin-bottom: 60px; }
+  .hero h1 {
+    font-family: var(--font-head);
+    font-size: clamp(44px, 6vw, 76px);
+    font-weight: 800; line-height: 1.05;
+    letter-spacing: -2px;
+    background: linear-gradient(135deg, #fff 0%, #c4b5fd 40%, var(--accent) 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 20px;
+  }
+  .hero p { font-size: 18px; color: var(--muted); max-width: 520px; margin: 0 auto; line-height: 1.7; }
+
+  /* ── Grid ── */
+  .workspace { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
+  .workspace.poster-active { grid-template-columns: 1fr; }
+  .workspace.poster-active .input-panel { display: none; }
+  .back-btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: rgba(255,255,255,0.06); border: 1px solid var(--border2);
+    color: var(--muted); font-size: 14px; font-weight: 500;
+    padding: 10px 18px; border-radius: 10px; cursor: pointer;
+    margin-bottom: 20px; transition: all 0.2s;
+  }
+  .back-btn:hover { background: rgba(255,255,255,0.1); color: var(--text); }
+  @media (max-width: 900px) { .workspace { grid-template-columns: 1fr; } main { padding: 40px 24px; } header { padding: 16px 24px; } }
+
+  /* ── Panel ── */
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 28px;
+    backdrop-filter: blur(12px);
+  }
+  .panel-title {
+    font-family: var(--font-head);
+    font-size: 13px; font-weight: 700;
+    letter-spacing: 1.5px; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 20px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .panel-title::before { content: ''; display: block; width: 18px; height: 2px; background: var(--accent); border-radius: 2px; }
+
+  /* ── Form ── */
+  .form-group { margin-bottom: 20px; }
+  label { display: block; font-size: 13px; font-weight: 500; color: var(--muted); margin-bottom: 8px; }
+
+  textarea, input[type="text"] {
+    width: 100%; background: rgba(255,255,255,0.04);
+    border: 1px solid var(--border2); border-radius: 12px;
+    color: var(--text); font-family: var(--font-body); font-size: 15px;
+    padding: 14px 16px; resize: vertical;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    outline: none;
+  }
+  textarea:focus, input[type="text"]:focus {
+    border-color: var(--accent2);
+    box-shadow: 0 0 0 3px rgba(124,58,237,0.15);
+  }
+  textarea { min-height: 140px; }
+
+  .or-divider {
+    text-align: center; position: relative; margin: 8px 0;
+    font-size: 12px; color: var(--muted);
+  }
+  .or-divider::before, .or-divider::after {
+    content: ''; position: absolute; top: 50%;
+    width: 44%; height: 1px; background: var(--border);
+  }
+  .or-divider::before { left: 0; } .or-divider::after { right: 0; }
+
+  /* ── Type tabs ── */
+  .type-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 24px; }
+  .tab-btn {
+    padding: 10px 6px; border-radius: 10px;
+    border: 1px solid var(--border); background: transparent;
+    color: var(--muted); font-family: var(--font-body); font-size: 13px; font-weight: 500;
+    cursor: pointer; transition: all 0.2s;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+  }
+  .tab-btn:hover { background: rgba(255,255,255,0.05); border-color: var(--border2); color: var(--text); }
+  .tab-btn.active {
+    background: rgba(124,58,237,0.15); border-color: var(--accent2);
+    color: #c4b5fd; box-shadow: 0 0 16px rgba(124,58,237,0.2);
+  }
+  .tab-icon { font-size: 18px; }
+  .tab-label { font-size: 11px; letter-spacing: 0.5px; }
+
+  /* ── Generate button ── */
+  .btn-generate {
+    width: 100%; padding: 16px;
+    background: linear-gradient(135deg, var(--accent2) 0%, var(--accent) 100%);
+    border: none; border-radius: 12px;
+    color: #fff; font-family: var(--font-head); font-size: 16px; font-weight: 700;
+    letter-spacing: 0.5px; cursor: pointer;
+    transition: opacity 0.2s, transform 0.15s, box-shadow 0.2s;
+    box-shadow: 0 4px 24px rgba(224,60,120,0.3);
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+  }
+  .btn-generate:hover:not(:disabled) { opacity: 0.92; transform: translateY(-1px); box-shadow: 0 8px 32px rgba(224,60,120,0.4); }
+  .btn-generate:active:not(:disabled) { transform: translateY(0); }
+  .btn-generate:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  /* ── Output panel ── */
+  .output-empty {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-height: 300px; gap: 16px; color: var(--muted); text-align: center;
+  }
+  .empty-icon { font-size: 48px; opacity: 0.3; }
+  .empty-text { font-size: 15px; line-height: 1.6; max-width: 260px; }
+
+  /* ── Loading ── */
+  .loading-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 300px; gap: 20px; }
+  .spinner {
+    width: 40px; height: 40px; border-radius: 50%;
+    border: 2px solid var(--border2);
+    border-top-color: var(--accent);
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-text { font-size: 14px; color: var(--muted); animation: pulse 1.5s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { opacity: 0.5; } 50% { opacity: 1; } }
+
+  /* ── Thread output ── */
+  .tweet-list { display: flex; flex-direction: column; gap: 12px; }
+  .tweet-card {
+    background: rgba(255,255,255,0.03); border: 1px solid var(--border);
+    border-radius: 14px; padding: 16px 18px;
+    font-size: 15px; line-height: 1.65; color: var(--text);
+    animation: fadeUp 0.3s ease both;
+  }
+  .tweet-card:nth-child(1) { animation-delay: 0.05s; }
+  .tweet-card:nth-child(2) { animation-delay: 0.1s; }
+  .tweet-card:nth-child(3) { animation-delay: 0.15s; }
+  .tweet-card:nth-child(4) { animation-delay: 0.2s; }
+  .tweet-card:nth-child(5) { animation-delay: 0.25s; }
+  .tweet-card:nth-child(6) { animation-delay: 0.3s; }
+  .tweet-card:nth-child(7) { animation-delay: 0.35s; }
+  .tweet-num { font-size: 11px; font-weight: 600; color: var(--accent2); letter-spacing: 0.5px; margin-bottom: 6px; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+  /* ── Hooks output ── */
+  .hook-item {
+    display: flex; gap: 14px; padding: 14px 0;
+    border-bottom: 1px solid var(--border); font-size: 15px; line-height: 1.5;
+    animation: fadeUp 0.3s ease both;
+  }
+  .hook-item:last-child { border-bottom: none; }
+  .hook-num { font-family: var(--font-head); font-size: 20px; font-weight: 800; color: var(--accent); min-width: 32px; }
+
+  /* ── Captions output ── */
+  .caption-card {
+    background: rgba(255,255,255,0.03); border: 1px solid var(--border);
+    border-radius: 14px; padding: 20px;
+    margin-bottom: 12px; font-size: 15px; line-height: 1.7;
+    animation: fadeUp 0.3s ease both;
+  }
+  .caption-label { font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--accent3); margin-bottom: 10px; }
+
+  /* ── Poster output ── */
+  .poster-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+  }
+  .poster-wrap img {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    display: block;
+    border-radius: 14px;
+    border: 1px solid var(--border2);
+    box-shadow: 0 16px 48px rgba(0,0,0,0.6);
+    animation: fadeUp 0.4s ease both;
+  }
+  .btn-download {
+    display: inline-flex; align-items: center; gap: 8px;
+    margin-top: 16px; padding: 12px 28px;
+    background: rgba(6,214,160,0.1); border: 1px solid rgba(6,214,160,0.4);
+    border-radius: 10px; color: var(--accent3); text-decoration: none;
+    font-size: 14px; font-weight: 600; cursor: pointer;
+    transition: all 0.2s;
+  }
+  .btn-download:hover { background: rgba(6,214,160,0.18); transform: translateY(-1px); }
+
+  /* ── Copy button ── */
+  .copy-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; padding: 6px 12px; border-radius: 8px;
+    background: rgba(255,255,255,0.05); border: 1px solid var(--border);
+    color: var(--muted); cursor: pointer; transition: all 0.2s;
+    margin-top: 16px;
+  }
+  .copy-btn:hover { background: rgba(255,255,255,0.08); color: var(--text); }
+  .copy-btn.copied { color: var(--accent3); border-color: rgba(6,214,160,0.4); }
+
+  /* ── Error ── */
+  .error-box {
+    padding: 16px 18px; border-radius: 12px;
+    background: rgba(224,60,60,0.08); border: 1px solid rgba(224,60,60,0.25);
+    color: #ff8080; font-size: 14px; line-height: 1.6;
+  }
+
+  /* ── Footer ── */
+  footer { text-align: center; padding: 24px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--border); }
+
+  /* ── Scrollbar ── */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 3px; }
+</style>
+</head>
+<body>
+<div class="orb orb1"></div>
+<div class="orb orb2"></div>
+<div class="orb orb3"></div>
+
+<div id="root"></div>
+
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+<script type="text/babel">
+const { useState, useRef, useEffect, useCallback } = React;
+
+const BACKEND = "http://localhost:8000";
+
+const TYPES = [
+  { id: "thread",   label: "Thread",   icon: "🧵", desc: "Twitter/X thread" },
+  { id: "hooks",    label: "Hooks",    icon: "🪝", desc: "Viral hooks" },
+  { id: "captions", label: "Captions", icon: "📸", desc: "IG captions" },
+  { id: "poster",   label: "Poster",   icon: "🎨", desc: "Visual poster" },
+];
+
+const LOADING_MSGS = [
+  "Analysing your content…",
+  "Running safety transform…",
+  "Generating with Groq AI…",
+  "Polishing output…",
+];
+
+/* Cycles loading messages only while active=true */
+function useCyclingMsg(active, msgs) {
+  const [idx, setIdx] = useState(0);
+  useEffect(() => {
+    if (!active) { setIdx(0); return; }
+    const t = setInterval(() => setIdx(i => (i + 1) % msgs.length), 2200);
+    return () => clearInterval(t);
+  }, [active]); // ← only depend on `active`, not msgs.length — avoids stale closure
+  return msgs[idx];
+}
+
+/* ── Thread renderer ── */
+function ThreadOutput({ text }) {
+  const tweets = text.split(/\n(?=\d+\/)/).map(t => t.trim()).filter(Boolean);
+  return (
+    <div className="tweet-list">
+      {tweets.map((t, i) => {
+        const numMatch = t.match(/^(\d+\/)/);
+        const body = numMatch ? t.slice(numMatch[0].length).trim() : t;
+        return (
+          <div className="tweet-card" key={i}>
+            {numMatch && <div className="tweet-num">TWEET {numMatch[1]}</div>}
+            <div>{body}</div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ── Hooks renderer ── */
+function HooksOutput({ text }) {
+  const lines = text.split('\n').map(l => l.trim()).filter(l => /^\d+\./.test(l));
+  return (
+    <div>
+      {lines.map((line, i) => {
+        const body = line.replace(/^\d+\.\s*/, '');
+        return (
+          <div className="hook-item" key={i} style={{ animationDelay: `${i * 0.05}s` }}>
+            <span className="hook-num">{i + 1}</span>
+            <span>{body}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ── Captions renderer ── */
+function CaptionsOutput({ text }) {
+  const parts = text.split(/CAPTION \d+:/i).map(p => p.trim()).filter(Boolean);
+  return (
+    <div>
+      {parts.map((p, i) => (
+        <div className="caption-card" key={i} style={{ animationDelay: `${i * 0.1}s` }}>
+          <div className="caption-label">Caption {i + 1}</div>
+          <div style={{ whiteSpace: 'pre-line' }}>{p}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ── Text output with copy ── */
+function TextOutput({ text, type }) {
+  const [copied, setCopied] = useState(false);
+  const copy = () => {
+    navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+  if (type === 'thread')   return <><ThreadOutput text={text} /><button type="button" className={`copy-btn ${copied ? 'copied' : ''}`} onClick={copy}>{copied ? '✓ Copied' : '📋 Copy all'}</button></>;
+  if (type === 'hooks')    return <><HooksOutput text={text} /><button type="button" className={`copy-btn ${copied ? 'copied' : ''}`} onClick={copy}>{copied ? '✓ Copied' : '📋 Copy all'}</button></>;
+  if (type === 'captions') return <><CaptionsOutput text={text} /><button type="button" className={`copy-btn ${copied ? 'copied' : ''}`} onClick={copy}>{copied ? '✓ Copied' : '📋 Copy all'}</button></>;
+  return <div style={{ whiteSpace: 'pre-line', fontSize: 15, lineHeight: 1.7 }}>{text}</div>;
+}
+
+/* ── Poster renderer ── */
+function PosterOutput({ b64, content, onBack }) {
+  // Memoize the src so it never changes reference between renders
+  const src = useRef(`data:image/png;base64,${b64}`).current;
+
+  const handleDownload = useCallback(() => {
+    const a = document.createElement('a');
+    a.href = src;
+    a.download = 'safevoice-poster.png';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }, [src]);
+
+  return (
+    <div>
+      <button type="button" className="back-btn" onClick={onBack}>← Generate Another</button>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 28, alignItems: 'start' }}>
+        <div className="poster-wrap">
+          <img src={src} alt="Generated awareness poster" />
+          <button type="button" className="btn-download" onClick={handleDownload}>
+            ⬇ Download Poster
+          </button>
+        </div>
+        {content && (
+          <div className="panel" style={{ marginTop: 0 }}>
+            <div className="panel-title">Poster Content</div>
+            {[
+              { key: 'title',      label: 'Title' },
+              { key: 'tagline',    label: 'Tagline' },
+              { key: 'message',    label: 'Message' },
+              { key: 'impact',     label: 'Impact' },
+              { key: 'cta',        label: 'CTA' },
+              { key: 'color_mood', label: 'Color Mood' },
+            ].map(({ key, label }) => content[key] ? (
+              <div key={key} style={{ marginBottom: 16 }}>
+                <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--accent3)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: 4 }}>{label}</div>
+                <div style={{ fontSize: 15, color: 'var(--text)', lineHeight: 1.5 }}>{content[key]}</div>
+              </div>
+            ) : null)}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ── Main App ── */
+function App() {
+  const [text, setText]       = useState('');
+  const [ytUrl, setYtUrl]     = useState('');
+  const [type, setType]       = useState('thread');
+  const [loading, setLoading] = useState(false);
+  const [result, setResult]   = useState(null);   // null | { poster_b64, content } | { output, type }
+  const [error, setError]     = useState('');
+  const loadingRef = useRef(false);               // ref guard prevents double-call
+  const loadMsg = useCyclingMsg(loading, LOADING_MSGS);
+
+  // Use a ref for generate so handleKey never gets a stale closure
+  const generateRef = useRef(null);
+
+  const generate = async () => {
+    if (loadingRef.current) return;   // hard guard
+    if (!text.trim() && !ytUrl.trim()) {
+      setError('Please enter some text or a YouTube URL.');
+      return;
+    }
+
+    loadingRef.current = true;
+    setLoading(true);
+    setResult(null);
+    setError('');
+
+    try {
+      const res = await fetch(`${BACKEND}/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: text.trim(), youtube_url: ytUrl.trim(), type }),
+      });
+
+      if (!res.ok) throw new Error(`Server error ${res.status}`);
+      const data = await res.json();
+
+      if (data.error) {
+        setError(data.error);
+      } else {
+        setResult(data);          // ← poster_b64 or output lives here, stays until user clicks back
+      }
+    } catch (e) {
+      setError(`Could not reach backend. Make sure it's running on ${BACKEND}. (${e.message})`);
+    } finally {
+      loadingRef.current = false;
+      setLoading(false);
+    }
+  };
+
+  generateRef.current = generate;
+
+  const handleKey = (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      generateRef.current();    // always calls latest generate via ref
+    }
+  };
+
+  const handleBack = useCallback(() => {
+    setResult(null);
+    setError('');
+  }, []);
+
+  const handleTypeChange = useCallback((id) => {
+    setType(id);
+    setResult(null);
+    setError('');
+  }, []);
+
+  const isPoster = !loading && !error && result && result.poster_b64;
+
+  return (
+    <>
+      <header>
+        <div className="logo">
+          <div className="logo-icon">⬡</div>
+          SafeVoice AI
+        </div>
+        <span className="badge">Groq Powered</span>
+      </header>
+
+      <main>
+        <div className="hero">
+          <h1>Transform Content<br />Into Impact</h1>
+          <p>Turn any text or YouTube video into viral threads, hooks, captions, or stunning awareness posters — instantly.</p>
+        </div>
+
+        {/* ── POSTER VIEW: full-width, hides the input grid ── */}
+        {isPoster && (
+          <div className="panel">
+            <PosterOutput
+              b64={result.poster_b64}
+              content={result.content}
+              onBack={handleBack}
+            />
+          </div>
+        )}
+
+        {/* ── NORMAL VIEW: 2-column input + output ── */}
+        {!isPoster && (
+          <div className="workspace">
+            {/* LEFT: Input */}
+            <div className="panel">
+              <div className="panel-title">Input</div>
+
+              <div className="form-group">
+                <label>Paste your text or topic</label>
+                <textarea
+                  value={text}
+                  onChange={e => setText(e.target.value)}
+                  onKeyDown={handleKey}
+                  placeholder="Enter any text, article, topic, or idea you want to transform…"
+                />
+              </div>
+
+              <div className="or-divider">or</div>
+
+              <div className="form-group" style={{ marginTop: 12 }}>
+                <label>YouTube URL</label>
+                <input
+                  type="text"
+                  value={ytUrl}
+                  onChange={e => setYtUrl(e.target.value)}
+                  onKeyDown={handleKey}
+                  placeholder="https://youtube.com/watch?v=..."
+                />
+              </div>
+
+              <div style={{ marginBottom: 20 }}>
+                <label style={{ marginBottom: 10, display: 'block' }}>Output type</label>
+                <div className="type-tabs">
+                  {TYPES.map(t => (
+                    <button
+                      type="button"
+                      key={t.id}
+                      className={`tab-btn ${type === t.id ? 'active' : ''}`}
+                      onClick={() => handleTypeChange(t.id)}
+                    >
+                      <span className="tab-icon">{t.icon}</span>
+                      <span className="tab-label">{t.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="btn-generate"
+                onClick={generate}
+                disabled={loading}
+              >
+                {loading ? (
+                  <><div className="spinner" style={{ width: 18, height: 18, margin: 0 }} /> Generating…</>
+                ) : (
+                  <>✦ Generate {TYPES.find(t => t.id === type)?.label}</>
+                )}
+              </button>
+
+              <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: 12, textAlign: 'center' }}>
+                Tip: Ctrl+Enter to generate
+              </p>
+            </div>
+
+            {/* RIGHT: Output */}
+            <div className="panel">
+              <div className="panel-title">Output — {TYPES.find(t => t.id === type)?.desc}</div>
+
+              {loading && (
+                <div className="loading-wrap">
+                  <div className="spinner" />
+                  <div className="loading-text">{loadMsg}</div>
+                </div>
+              )}
+
+              {!loading && error && (
+                <div className="error-box">
+                  <strong>Error:</strong> {error}
+                </div>
+              )}
+
+              {!loading && !error && !result && (
+                <div className="output-empty">
+                  <div className="empty-icon">{TYPES.find(t => t.id === type)?.icon}</div>
+                  <div className="empty-text">Your generated {TYPES.find(t => t.id === type)?.label.toLowerCase()} will appear here</div>
+                </div>
+              )}
+
+              {!loading && !error && result && result.output && (
+                <TextOutput text={result.output} type={result.type || type} />
+              )}
+            </div>
+          </div>
+        )}
+      </main>
+
+      <footer>
+        SafeVoice AI — Powered by Groq + LLaMA 3.3 · Built for awareness &amp; impact
+      </footer>
+    </>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
